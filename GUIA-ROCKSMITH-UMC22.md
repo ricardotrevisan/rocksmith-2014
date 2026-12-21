@@ -118,17 +118,36 @@ Além disso: UMC22 ("USB Audio CODEC") como entrada padrão no sistema; `guitarr
 | Crash com libjack do host dentro do container | faltou preload de libpipewire + `SPA_PLUGIN_DIR` etc. |
 | Travado na primeira tela | matar com `pkill -f Rocksmith2014`; revisar ini e log |
 
-## 8. Fragilidade / manutenção
+## 8. Becos sem saída (o que foi tentado e NÃO funciona)
+
+Registro do que falhou durante o desenvolvimento, para não repetir.
+
+| Tentativa | Resultado | Lição |
+|---|---|---|
+| Achar que a UMC22 não estava conectada por não aparecer ID `1397:xxxx` no `lsusb` | Falsa pista | A UMC22 aparece como **Texas Instruments PCM2902 (`08bb:2902`, "USB Audio CODEC")**. É ela mesma. |
+| Instalar só `libpipewire-0.3-modules:i386` | `libjack` de 32 bits não aparecia | O libjack de 32 bits vem de **`pipewire-audio-client-libraries:i386`**. (E, no fim, as libs privadas 0.3.65 o substituem.) |
+| `Driver=WineASIO` no `RS_ASIO.ini` | RS_ASIO carrega a DLL uma 2ª vez via registro → `Failed to GetProcAddress for DllGetClassObject` / c0000005 | Usar **`Driver=wineasio-rsasio`** (nome lido direto da DLL). |
+| Renomear `wineasio32.dll.so` para `.so` | Wine não carrega | Manter os nomes `.dll.so`. |
+| Deixar o RS_ASIO descarregar/recarregar o wineasio | Wine 10 não recarrega um builtin ELF após `FreeLibrary` (mapeamento vira memória vazia) | Proxy que fixa o wineasio na memória (4.4). |
+| 1ª versão do proxy: só reexportar `Patched_CoCreateInstance` | O Wine só carrega o `RS_ASIO_real.dll` sob demanda; o init do RS_ASIO (que aplica os patches) nunca rodou → aviso "Audio Exclusivity" | O proxy deve fazer **`LoadLibrary` de `wineasio32.dll` e de `RS_ASIO_real.dll` ansiosamente**, na carga. |
+| `libjack` 0.3.48 do host dentro do container sniper | Segfault (mistura com libpipewire 1.4 do container) | `LD_PRELOAD` de libpipewire **e** libjack + `SPA_PLUGIN_DIR`/`PIPEWIRE_MODULE_DIR` (4.5). |
+| wineasio 1.3.0 sem patch | Fecha após `Starting ASIO stream` (callbacks PE em thread não-Wine, TEB NULL) | Patch em `formula/wineasio/asio-patch.diff`. |
+
+Diagnóstico que funcionou: copiar o prefixo para fora do Steam e testar com um host ASIO mingw (`CoCreateInstance` + `createBuffers` + `start`, métodos ASIO são `thiscall`, usar `__fastcall` no teste), `gdb` para achar o ponteiro nulo no `ntdll.so`, e ler `RS_ASIO-log.txt` (checar a data: log antigo não prova nada).
+
+Jogo travado na primeira tela: `kill -TERM $(pgrep -f 'Z:.*Rocksmith2014.exe')` (use `-KILL` se não sair); não mexe no Steam.
+
+## 9. Fragilidade / manutenção
 - **Atualizar o Proton** (ou verificar integridade) pode sobrescrever o wineasio → rode `formula/reinstalar.sh`.
 - Se o Steam trocar a pasta "Proton 10.0", ajuste `PROTON=` ao rodar o script.
 - Os patches do wineasio e o proxy são **meus**, não do upstream nem do guia nizo.
 - Cliente 0.3.65 com servidor 0.3.48 funciona aqui, mas não é combinação garantida oficialmente.
 - Atualizar o PipeWire do sistema para ≥ 0.3.50 permitiria, em tese, dispensar as libs privadas (não testado).
 
-## 9. Rollback
+## 10. Rollback
 Em `backup/`: `compatdata-221680-antes-wineasio/` (prefixo original), `RS_ASIO.dll.original`, `RS_ASIO.ini.WineASIO`, `wineasio-v1/`, `wineasio-v2/`. Para voltar ao estado anterior: remover a opção de inicialização, restaurar `RS_ASIO.dll.original` como `RS_ASIO.dll` e apagar `RS_ASIO_real.dll`.
 
-## 10. Mapa de `formula/`
+## 11. Mapa de `formula/`
 ```
 formula/
 ├── reinstalar.sh              reinstala tudo (sem sudo)
