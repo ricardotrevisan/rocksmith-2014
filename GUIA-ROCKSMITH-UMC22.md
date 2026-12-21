@@ -138,4 +138,3 @@ formula/
 ├── rs_asio_proxy/             proxy.c, proxy.def
 └── pipewire_jack32/           Dockerfile, build.sh
 ```
-Notas persistentes também em `~/.claude/projects/-home-trevisan-repositories-rocksmith/memory/umc22-rocksmith-setup.md`.
